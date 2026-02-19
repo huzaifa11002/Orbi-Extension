@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Orbi Browser Agent",
+  "version": "1.0",
+  "description": "Orbi — an AI browser agent that controls your browser using natural language commands.",
+  "permissions": [
+    "tabs",
+    "activeTab",
+    "scripting",
+    "storage",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_end"
+    }
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Open Orbi"
+  }
+}

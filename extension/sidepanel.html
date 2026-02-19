@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orbi Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-logo">
+      <div class="logo-orb"></div>
+      <span class="header-title">Orbi</span>
+      <span class="header-badge">AI Agent</span>
+    </div>
+    <div class="header-status">
+      <span class="status-dot" id="statusDot"></span>
+      <span class="status-label" id="statusLabel">Connecting...</span>
+    </div>
+  </header>
+
+  <!-- Main Chat Area -->
+  <main class="chat-area" id="chatArea">
+    <!-- Welcome Message -->
+    <div class="welcome" id="welcomeScreen">
+      <div class="welcome-orb"></div>
+      <h2 class="welcome-title">What can I help you do?</h2>
+      <p class="welcome-subtitle">Orbi can control your browser, fill forms, extract data, and automate tasks — just tell it what you need.</p>
+      <div class="example-chips">
+        <button class="chip" onclick="useExample('Open YouTube and search for lo-fi music')">🎵 Search YouTube</button>
+        <button class="chip" onclick="useExample('Go to Gmail and read my latest unread email')">📧 Read Gmail</button>
+        <button class="chip" onclick="useExample('Open Canva and create a new Instagram post design')">🎨 Design on Canva</button>
+        <button class="chip" onclick="useExample('Search Google for the latest news on AI')">🔍 Search Google</button>
+      </div>
+    </div>
+
+    <!-- Messages will be dynamically inserted here -->
+    <div class="messages" id="messages"></div>
+  </main>
+
+  <!-- Todo Sidebar Panel (slides in) -->
+  <div class="todo-drawer" id="todoDrawer">
+    <div class="todo-drawer-header">
+      <span>Task Plan</span>
+      <button class="close-drawer-btn" id="closeDrawer">✕</button>
+    </div>
+    <ul class="todo-list" id="todoList"></ul>
+  </div>
+
+  <!-- Bottom Input Area -->
+  <footer class="input-area">
+    <div class="input-toolbar">
+      <button class="toolbar-btn" id="showTasks" title="View task plan">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
+        </svg>
+        Tasks
+      </button>
+      <button class="toolbar-btn" id="clearChat" title="Clear chat">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>
+        </svg>
+        Clear
+      </button>
+    </div>
+    <div class="input-box">
+      <textarea
+        id="messageInput"
+        class="message-input"
+        placeholder="Tell Orbi what to do..."
+        rows="1"
+      ></textarea>
+      <button class="send-btn" id="sendBtn" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2L20 20L12 16L4 20L12 2Z"/>
+        </svg>
+      </button>
+    </div>
+    <p class="input-hint">Orbi controls your active browser tab. Make sure the target page is open.</p>
+  </footer>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
