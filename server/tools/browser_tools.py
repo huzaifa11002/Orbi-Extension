@@ -41,32 +41,104 @@ class BrowserBridge:
 bridge = BrowserBridge()
 
 @function_tool
-async def open_url(ctx: RunContextWrapper[OrbiContext], url: str):
-    """Opens a URL in the browser. Use this tool when you need to navigate to a new page."""
-    return await bridge.execute_command(ctx.context.session_id, "open_url", {"url": url})
+async def open_url_tool(ctx: RunContextWrapper[OrbiContext], url: str):
+    """Opens a URL in the browser tab. Use this to navigate to a specific website."""
+    return await bridge.execute_command(ctx.context.session_id, "OPEN_URL", {"url": url})
 
 @function_tool
-async def click_element(ctx: RunContextWrapper[OrbiContext], selector: str):
-    """Clicks an element specified by CSS selector. Use this to interact with buttons, links, etc."""
-    return await bridge.execute_command(ctx.context.session_id, "click_element", {"selector": selector})
+async def extract_dom_tool(ctx: RunContextWrapper[OrbiContext]):
+    """Extracts a structured JSON representation of the current page DOM. 
+    Always use this before clicking or typing to identify elements."""
+    return await bridge.execute_command(ctx.context.session_id, "EXTRACT_DOM", {})
 
 @function_tool
-async def type_text(ctx: RunContextWrapper[OrbiContext], selector: str, text: str):
-    """Types text into an element found by selector. Use this for input fields."""
-    return await bridge.execute_command(ctx.context.session_id, "type_text", {"selector": selector, "text": text})
+async def click_element_tool(ctx: RunContextWrapper[OrbiContext], selector: str):
+    """Clicks an element on the page using its CSS selector or XPath."""
+    return await bridge.execute_command(ctx.context.session_id, "CLICK_ELEMENT", {"selector": selector})
 
 @function_tool
-async def scroll_page(ctx: RunContextWrapper[OrbiContext], direction: str, amount: int):
-    """Scrolls the page. direction can be 'up' or 'down'."""
-    return await bridge.execute_command(ctx.context.session_id, "scroll_page", {"direction": direction, "amount": amount})
+async def type_text_tool(ctx: RunContextWrapper[OrbiContext], selector: str, text: str):
+    """Types text into an input field identified by its CSS selector or XPath."""
+    return await bridge.execute_command(ctx.context.session_id, "TYPE_TEXT", {"selector": selector, "text": text})
 
 @function_tool
-async def extract_dom(ctx: RunContextWrapper[OrbiContext]):
-    """Extracts the DOM structure of the current page. Use this to understand the page content and find selectors."""
-    return await bridge.execute_command(ctx.context.session_id, "extract_dom", {})
+async def scroll_tool(ctx: RunContextWrapper[OrbiContext], direction: str, amount: int = 300):
+    """Scrolls the page in a specified direction ('up' or 'down') by a certain pixel amount."""
+    return await bridge.execute_command(ctx.context.session_id, "SCROLL", {"direction": direction, "amount": amount})
 
-@function_tool
-async def screenshot_page(ctx: RunContextWrapper[OrbiContext]):
-    """Takes a screenshot of the current page. Use this for visual verification."""
-    return await bridge.execute_command(ctx.context.session_id, "screenshot_page", {})
+# ── Tool definitions for direct LLM function-calling ─────────────────────────
+BROWSER_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "open_url_tool",
+            "description": "Opens a URL in the browser tab.",
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string", "description": "Full URL to open"}},
+                "required": ["url"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "click_element_tool",
+            "description": "Clicks an element on the page by CSS selector.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "selector": {"type": "string", "description": "CSS selector"}
+                },
+                "required": ["selector"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "type_text_tool",
+            "description": "Types text into an input field.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text":     {"type": "string"},
+                    "selector": {"type": "string"}
+                },
+                "required": ["text", "selector"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "scroll_tool",
+            "description": "Scrolls the page.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "direction": {"type": "string", "enum": ["up", "down"]},
+                    "amount": {"type": "integer"}
+                },
+                "required": ["direction"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "extract_dom_tool",
+            "description": "Extracts the current page DOM to find elements.",
+            "parameters": {"type": "object", "properties": {}}
+        }
+    },
+]
+
+TOOL_COMMAND_MAP = {
+    "open_url_tool":    ("OPEN_URL",   lambda p: p),
+    "click_element_tool": ("CLICK_ELEMENT", lambda p: p),
+    "type_text_tool":   ("TYPE_TEXT",  lambda p: p),
+    "scroll_tool":      ("SCROLL",     lambda p: p),
+    "extract_dom_tool": ("EXTRACT_DOM", lambda p: {}),
+}
 

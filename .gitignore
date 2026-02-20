@@ -8,3 +8,10 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Sensitive files
+.env
+
+# Storage
+server/storage/
+*.db

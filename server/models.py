@@ -10,12 +10,13 @@ class Session(BaseModel):
 class SubagentCreate(BaseModel):
     name: str
     description: str
+    system_prompt: str
 
 class Subagent(BaseModel):
     id: str
     name: str
     description: str
-    prompt: str
+    system_prompt: str
     created_at: datetime
 
 class Todo(BaseModel):

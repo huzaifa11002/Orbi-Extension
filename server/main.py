@@ -1,9 +1,13 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from server.services.openrouter_client import configure_sdk
+
+# Configure SDK before importing any agent modules
+configure_sdk()
+
 from server.models import ChatRequest, ChatResponse, SubagentCreate, BrowserResult, Todo
 from server.database import init_db, execute_query
-from server.services.openrouter_client import configure_sdk
 from server.orbi_agents.orchestrator import orchestrator
 from server.tools.browser_tools import bridge
 from server.orbi_agents.subagent_loader import list_subagents, get_subagent_prompt
@@ -15,7 +19,6 @@ import asyncio
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    configure_sdk()   # Wire Agents SDK → OpenRouter before first request
     await init_db()
     yield
 
@@ -44,17 +47,14 @@ async def chat(request: ChatRequest):
             active_subagent_id=request.active_subagent
         )
 
+        # Get up-to-date todos from DB for the response
         current_todos = await get_todos(request.session_id)
 
         return ChatResponse(
             todos=[Todo(**t) for t in current_todos],
-            actions=result["actions"],
-            result=result["result"]
+            actions=result.get("actions", []),
+            result=result.get("result", "")
         )
-    except MaxTurnsExceeded:
-        raise HTTPException(status_code=504, detail="Agent loop reached maximum turns.")
-    except InputGuardrailTripwireTriggered as e:
-        raise HTTPException(status_code=403, detail=f"Request blocked by guardrail: {str(e)}")
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -64,10 +64,9 @@ async def chat(request: ChatRequest):
 async def create_subagent(request: SubagentCreate):
     """Creates a new specialized subagent"""
     agent_id = str(uuid.uuid4())
-    prompt = get_subagent_prompt(request.description)
     await execute_query(
-        "INSERT INTO subagents (id, name, description, prompt) VALUES (?, ?, ?, ?)",
-        (agent_id, request.name, request.description, prompt)
+        "INSERT INTO subagents (id, name, description, system_prompt) VALUES (?, ?, ?, ?)",
+        (agent_id, request.name, request.description, request.system_prompt)
     )
     return {"id": agent_id, "status": "created"}
 

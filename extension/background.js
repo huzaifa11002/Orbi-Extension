@@ -22,7 +22,14 @@ async function handleCommand(data) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab) throw new Error('No active tab found');
 
-    const result = await chrome.tabs.sendMessage(tab.id, { id, command, params });
+    let result;
+    if (command === 'OPEN_URL') {
+      await chrome.tabs.update(tab.id, { url: params.url });
+      result = { status: 'success', detail: `Navigating to ${params.url}` };
+    } else {
+      result = await chrome.tabs.sendMessage(tab.id, { id, command, params });
+    }
+
     await reportResult(session_id, id, result);
 
     // Notify the side panel about the action
@@ -31,7 +38,7 @@ async function handleCommand(data) {
       action: command,
       params,
       result
-    }).catch(() => {}); // Side panel may not be open
+    }).catch(() => { }); // Side panel may not be open
   } catch (error) {
     await reportResult(session_id, id, { status: 'error', detail: error.message });
   }

@@ -13,18 +13,18 @@
   let currentTodos = [];
 
   // ─── Elements ──────────────────────────────────────────────────────────────
-  const chatArea     = document.getElementById('chatArea');
-  const messages     = document.getElementById('messages');
+  const chatArea = document.getElementById('chatArea');
+  const messages = document.getElementById('messages');
   const welcomeScreen = document.getElementById('welcomeScreen');
   const messageInput = document.getElementById('messageInput');
-  const sendBtn      = document.getElementById('sendBtn');
-  const statusDot    = document.getElementById('statusDot');
-  const statusLabel  = document.getElementById('statusLabel');
-  const showTasks    = document.getElementById('showTasks');
-  const clearChat    = document.getElementById('clearChat');
-  const todoDrawer   = document.getElementById('todoDrawer');
-  const closeDrawer  = document.getElementById('closeDrawer');
-  const todoList     = document.getElementById('todoList');
+  const sendBtn = document.getElementById('sendBtn');
+  const statusDot = document.getElementById('statusDot');
+  const statusLabel = document.getElementById('statusLabel');
+  const showTasks = document.getElementById('showTasks');
+  const clearChat = document.getElementById('clearChat');
+  const todoDrawer = document.getElementById('todoDrawer');
+  const closeDrawer = document.getElementById('closeDrawer');
+  const todoList = document.getElementById('todoList');
 
   // ─── Status Checker ────────────────────────────────────────────────────────
   async function checkStatus() {
@@ -104,7 +104,8 @@
         }
 
         const { todos, actions, result } = response.data;
-        currentTodos = todos || [];
+        // todos are Todo objects from the API — extract .description for display
+        currentTodos = (todos || []).map(t => (typeof t === 'object' && t !== null) ? (t.description || String(t)) : t);
 
         // Show task plan card first
         if (currentTodos.length > 0) {
@@ -180,6 +181,7 @@
     todos.forEach((_, i) => { statusMap[i] = 'completed'; });
 
     const items = todos.map((desc, i) => {
+      desc = (typeof desc === 'object' && desc !== null) ? (desc.description || String(desc)) : desc;
       const status = statusMap[i] || 'completed';
       const icon = { pending: '○', in_progress: '◉', completed: '✓', failed: '✗' }[status] || '○';
       return `
@@ -201,12 +203,15 @@
   }
 
   function renderTodoDrawer(todos) {
-    todoList.innerHTML = todos.map((desc, i) => `
+    todoList.innerHTML = todos.map((desc, i) => {
+      desc = (typeof desc === 'object' && desc !== null) ? (desc.description || String(desc)) : desc;
+      return `
       <li class="todo-item">
         <div class="todo-icon completed">✓</div>
         <div class="todo-desc">${escapeHtml(desc)}</div>
       </li>
-    `).join('') || '<li style="color:var(--text-muted);padding:12px;font-size:13px;">No tasks yet.</li>';
+    `;
+    }).join('') || '<li style="color:var(--text-muted);padding:12px;font-size:13px;">No tasks yet.</li>';
   }
 
   // ─── Utilities ──────────────────────────────────────────────────────────────
@@ -238,7 +243,7 @@
   }
 
   // ─── Example Chips ──────────────────────────────────────────────────────────
-  window.useExample = function(text) {
+  window.useExample = function (text) {
     messageInput.value = text;
     messageInput.dispatchEvent(new Event('input'));
     messageInput.focus();

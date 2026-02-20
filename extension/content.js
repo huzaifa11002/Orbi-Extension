@@ -16,24 +16,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 async function handleContentCommand(command, params) {
     switch (command) {
-        case 'open_url':
-            window.location.href = params.url;
-            return { status: 'success', detail: `Navigating to ${params.url}` };
-
-        case 'click_element':
+        case 'CLICK_ELEMENT':
             return await clickElement(params.selector);
 
-        case 'type_text':
+        case 'TYPE_TEXT':
             return await typeText(params.selector, params.text);
 
-        case 'scroll_page':
+        case 'SCROLL':
             return scrollPage(params.direction, params.amount);
 
-        case 'extract_dom':
-            return { status: 'success', detail: document.body.innerText };
-
-        case 'wait_for_element':
-            return await waitForElement(params.selector);
+        case 'EXTRACT_DOM':
+            if (typeof window.orbiExtractDOM === 'function') {
+                return { status: 'success', data: window.orbiExtractDOM() };
+            }
+            return { status: 'error', detail: 'DOM extractor not loaded' };
 
         default:
             throw new Error(`Unknown command: ${command}`);
@@ -45,7 +41,21 @@ async function clickElement(selector) {
     if (!element) {
         return { status: 'error', detail: `Element not found: ${selector}` };
     }
+
+    // Ensure element is visible
+    element.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' });
+
+    element.focus();
     element.click();
+
+    // Also dispatch a manual click event just in case
+    const clickEvent = new MouseEvent('click', {
+        view: window,
+        bubbles: true,
+        cancelable: true
+    });
+    element.dispatchEvent(clickEvent);
+
     return { status: 'success', detail: `Clicked element: ${selector}` };
 }
 
