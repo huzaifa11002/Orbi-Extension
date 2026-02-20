@@ -11,89 +11,8 @@ import asyncio
 # ── Conversational intent classifier ─────────────────────────
 from server.tools.browser_tools import bridge
 
-BROWSER_TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "open_url",
-            "description": "Opens a URL in the browser tab.",
-            "parameters": {
-                "type": "object",
-                "properties": {"url": {"type": "string", "description": "Full URL to open"}},
-                "required": ["url"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "click_element",
-            "description": "Clicks an element on the page by CSS selector or XPath.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "selector": {"type": "string", "description": "CSS selector"},
-                    "xpath":    {"type": "string", "description": "XPath expression"}
-                }
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "type_text",
-            "description": "Types text into an input field.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "text":     {"type": "string"},
-                    "selector": {"type": "string"},
-                    "xpath":    {"type": "string"}
-                },
-                "required": ["text"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "scroll_to_element",
-            "description": "Scrolls an element into view.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "selector": {"type": "string"},
-                    "xpath":    {"type": "string"}
-                }
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "extract_dom",
-            "description": "Extracts the current page DOM to find elements and their selectors or XPaths.",
-            "parameters": {"type": "object", "properties": {}}
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "screenshot_page",
-            "description": "Takes a screenshot of the current browser page.",
-            "parameters": {"type": "object", "properties": {}}
-        }
-    },
-]
+# Tools are managed by optimized_loop and browser_tools
 
-TOOL_COMMAND_MAP = {
-    "open_url":       ("open_url",   lambda p: p),
-    "click_element":  ("click",      lambda p: p),
-    "type_text":      ("type",       lambda p: p),
-    "scroll_to_element": ("scroll",  lambda p: p),
-    "extract_dom":    ("extract_dom", lambda p: {}),
-    "screenshot_page": ("screenshot_page", lambda p: {}),
-}
 
 # ── Conversational intent classifier ─────────────────────────────────────────
 CONVERSATIONAL_KEYWORDS = {
@@ -144,10 +63,24 @@ class Orchestrator:
             }
 
         # 2. Select Specialized Sub-Agent
-        selected_agent = await select_best_agent(message)
-        system_prompt = selected_agent["system_prompt"] if selected_agent else None
-        agent_name = selected_agent["name"] if selected_agent else "General Orbi"
-        print(f"[Orchestrator] Using Agent: {agent_name}")
+        system_prompt = None
+        agent_name = "General Orbi"
+        
+        # Priority: Manual Selection > LLM Classification
+        if active_subagent_id:
+            from .subagent_loader import load_subagent_by_id
+            manual_agent = await load_subagent_by_id(active_subagent_id)
+            if manual_agent:
+                system_prompt = manual_agent.get("system_prompt")
+                agent_name = manual_agent.get("name")
+                print(f"[Orchestrator] Using Manually Selected Agent: {agent_name}")
+        
+        if not system_prompt:
+            selected_agent = await select_best_agent(message)
+            if selected_agent:
+                system_prompt = selected_agent["system_prompt"]
+                agent_name = selected_agent["name"]
+                print(f"[Orchestrator] Using AI-Selected Agent: {agent_name}")
 
         # 3. Decompose Goal into Atomic Steps
         steps, todo_ids = await create_plan(session_id, message)
@@ -158,22 +91,29 @@ class Orchestrator:
             print(f"[Orchestrator] Executing Step {i+1}/{len(steps)}: {step}")
             await update_todo_status(todo_ids[i], "in_progress")
             
-            output = await run_optimized_loop(
-                session_id, 
-                goal=step, 
-                system_prompt=system_prompt
-            )
-            
-            results.append(output)
-            await update_todo_status(todo_ids[i], "completed")
+            try:
+                output = await run_optimized_loop(
+                    session_id, 
+                    goal=step, 
+                    system_prompt=system_prompt
+                )
+                results.append(output)
+                await update_todo_status(todo_ids[i], "completed")
+            except Exception as e:
+                print(f"[Orchestrator] Step Failed: {e}")
+                results.append(f"Error executing step: {str(e)}")
+                await update_todo_status(todo_ids[i], "failed")
 
-        summary = f"Task completed using {agent_name}. Final result: {results[-1]}"
+        summary = f"Task completed using {agent_name}."
+        if results:
+            summary += f" Final state: {results[-1]}"
 
         return {
             "todos": steps,
             "actions": results,
             "result": summary
         }
+
 
 
 # Global Orchestrator instance

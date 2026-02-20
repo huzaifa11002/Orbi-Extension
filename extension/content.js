@@ -15,21 +15,55 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 async function handleContentCommand(command, params) {
+    const executor = window.orbiActionExecutor;
+    const safeParams = params || {};
+    const { selector, xpath, text, direction, amount, url } = safeParams;
+
     switch (command) {
         case 'CLICK_ELEMENT':
-            return await clickElement(params.selector);
+            if (executor) {
+                const res = await executor.executeClick(selector, xpath);
+                return res.success ? { status: 'success', detail: 'Clicked' } : { status: 'error', detail: res.error };
+            }
+            return await clickElement(selector);
 
         case 'TYPE_TEXT':
-            return await typeText(params.selector, params.text);
+            if (executor) {
+                const res = await executor.executeType(selector, xpath, text);
+                return res.success ? { status: 'success', detail: 'Typed' } : { status: 'error', detail: res.error };
+            }
+            return await typeText(selector, text);
 
         case 'SCROLL':
-            return scrollPage(params.direction, params.amount);
+            return scrollPage(direction, amount);
+
+        case 'SCROLL_TO_ELEMENT':
+            if (executor) {
+                const res = await executor.executeScroll(selector, xpath);
+                return res.success ? { status: 'success', detail: 'Scrolled to element' } : { status: 'error', detail: res.error };
+            }
+            return { status: 'error', detail: 'Advanced executor not loaded' };
+
+        case 'FOCUS_ELEMENT':
+            if (executor) {
+                const res = await executor.executeFocus(selector, xpath);
+                return res.success ? { status: 'success', detail: 'Focused' } : { status: 'error', detail: res.error };
+            }
+            return { status: 'error', detail: 'Advanced executor not loaded' };
 
         case 'EXTRACT_DOM':
             if (typeof window.orbiExtractDOM === 'function') {
                 return { status: 'success', data: window.orbiExtractDOM() };
             }
             return { status: 'error', detail: 'DOM extractor not loaded' };
+
+        case 'PRESS_KEY':
+            if (executor) {
+                const res = await executor.executeKeyPress(safeParams.key);
+                return res.success ? { status: 'success', detail: `Pressed ${safeParams.key}` } : { status: 'error', detail: res.error };
+            }
+            return { status: 'error', detail: 'Advanced executor not loaded' };
+
 
         default:
             throw new Error(`Unknown command: ${command}`);
@@ -41,21 +75,9 @@ async function clickElement(selector) {
     if (!element) {
         return { status: 'error', detail: `Element not found: ${selector}` };
     }
-
-    // Ensure element is visible
     element.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' });
-
     element.focus();
     element.click();
-
-    // Also dispatch a manual click event just in case
-    const clickEvent = new MouseEvent('click', {
-        view: window,
-        bubbles: true,
-        cancelable: true
-    });
-    element.dispatchEvent(clickEvent);
-
     return { status: 'success', detail: `Clicked element: ${selector}` };
 }
 
@@ -76,6 +98,7 @@ function scrollPage(direction, amount) {
     window.scrollBy(0, scrollAmount);
     return { status: 'success', detail: `Scrolled ${direction} by ${amount}` };
 }
+
 
 async function waitForElement(selector, timeout = 5000) {
     const startTime = Date.now();

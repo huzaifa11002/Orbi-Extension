@@ -199,8 +199,19 @@
                 }
             });
         }
-        return extracted;
+        
+        // Prioritize inputs and buttons, then visible in viewport
+        return extracted.sort((a, b) => {
+            if (a.input && !b.input) return -1;
+            if (!a.input && b.input) return 1;
+            if (a.clickable && !b.clickable) return -1;
+            if (!a.clickable && b.clickable) return 1;
+            if (a.inViewport && !b.inViewport) return -1;
+            if (!a.inViewport && b.inViewport) return 1;
+            return 0;
+        });
     };
+
 
     /**
      * Main Extraction Function

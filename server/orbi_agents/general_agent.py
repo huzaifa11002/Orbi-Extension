@@ -1,37 +1,36 @@
-from agents import Agent, ModelSettings
-from server.tools.browser_tools import open_url, click_element, type_text, scroll_to_element, focus_element, extract_dom, screenshot_page
-from server.services.openrouter_client import client as or_client, SDK_MODEL_ALIAS
-from server.context import OrbiContext
+from agents import Agent
+from server.services.openrouter_client import SDK_MODEL_ALIAS
 
-# Define the General Browser Agent
-instructions = """
-You are the Orbi General Browser Agent.
-Your goal is to complete the assigned browser task step by step.
-
-Core Loop:
-1. Extract DOM: Always start by extracting the DOM to see the page state and find elements.
-2. Analyze: Identify the best element and its selector/XPath.
-3. Act: Use a tool (click, type, scroll, etc.) to interact.
-4. Verify: Extract DOM or take a screenshot to confirm the action worked.
-
-Rules:
-- Prefer specific selectors (#id, name) over generic XPaths if possible.
-- If an action fails, analyze the error and the DOM again before retrying.
-- Be precise and avoid unnecessary actions.
-"""
-
-general_agent = Agent[OrbiContext](
-    name="GeneralAgent",
-    instructions=instructions,
-    model=SDK_MODEL_ALIAS,
-    model_settings=ModelSettings(max_tokens=or_client.max_tokens),
-    tools=[
-        open_url,
-        click_element,
-        type_text,
-        scroll_to_element,
-        focus_element,
-        extract_dom,
-        screenshot_page
-    ]
+from server.tools.browser_tools import (
+    read_page,
+    click_element,
+    type_text,
+    navigate_to,
+    scroll_page,
+    press_key
 )
+
+general_agent = Agent(
+    name="GeneralAgent",
+    instructions="""You are an intelligent browser automation agent.
+    
+    Your job is to complete tasks by interacting with web pages.
+    
+    STRATEGY:
+    1. READ: Always call `read_page` first to understand the current state.
+    2. FIND: Analyze the DOM elements. You MUST find the correct selectors yourself.
+    3. ACT: Execute actions one by one. 
+       CRITICAL: Filling a form is not enough. You MUST submit it. After typing into all required fields, you must either find and click the 'Submit'/'Send' button or use `press_key` with key='Enter'.
+    4. VERIFY: After every interaction, call `read_page` again to verify the page changed as expected.
+    
+    RULES:
+    - AUTONOMY: Never ask the user for selectors or help. If a submit button is missing, try pressing 'Enter'.
+    - SELECTORS: Prefer stable selectors or specific XPaths found in the `read_page` output.
+    - COMPLETION: Do not stop until you have confirmed the action was successful (e.g., seeing a 'Message Sent' confirmation).
+    - ACCURACY: When typing, provide the exact text including spaces.
+    """,
+    model=SDK_MODEL_ALIAS,
+    tools=[read_page, click_element, type_text, navigate_to, scroll_page, press_key],
+)
+
+

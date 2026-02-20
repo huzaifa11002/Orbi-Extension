@@ -44,4 +44,5 @@ class BrowserCommand(BaseModel):
 class BrowserResult(BaseModel):
     session_id: str
     result: dict
-    status: str
+    status: Optional[str] = None
+

@@ -11,7 +11,6 @@ class BrowserBridge:
         self.lock = asyncio.Lock()
 
     async def execute_command(self, session_id: str, command: str, params: Dict[str, Any]) -> Dict[str, Any]:
-
         command_id = f"{session_id}_{command}_{asyncio.get_event_loop().time()}"
         payload = {
             "id": command_id,
@@ -20,125 +19,82 @@ class BrowserBridge:
             "params": params
         }
         
+        print(f"[Bridge] Outgoing Command: {command} (ID: {command_id[:10]}...)")
+        
         # Put command in queue for the extension to poll or server to push
         await self.pending_commands.put(payload)
         
-        # Wait for result (in a production system, we'd use a more robust pub/sub or websocket)
+        # Wait for result
         timeout = 30
         start_time = asyncio.get_event_loop().time()
         
         while asyncio.get_event_loop().time() - start_time < timeout:
             if command_id in self.results:
-                return self.results.pop(command_id)
+                res = self.results.pop(command_id)
+                print(f"[Bridge] Incoming Result for {command}: {res.get('status')}")
+                return res
             await asyncio.sleep(0.5)
             
+        print(f"[Bridge] Command Timeout: {command}")
         return {"status": "error", "message": "Command timeout"}
 
     def set_result(self, command_id: str, result: Dict[str, Any]):
+        print(f"[Bridge] Setting Result for ID: {command_id[:10]}...")
         self.results[command_id] = result
+
 
 # Global bridge instance
 bridge = BrowserBridge()
 
 @function_tool
-async def open_url_tool(ctx: RunContextWrapper[OrbiContext], url: str):
-    """Opens a URL in the browser tab. Use this to navigate to a specific website."""
-    return await bridge.execute_command(ctx.context.session_id, "OPEN_URL", {"url": url})
+async def read_page(ctx: RunContextWrapper[OrbiContext]):
+    """Reads the current page URL, title, and all actionable elements. 
+    Always do this first to see what is on the screen."""
+    print(f"[Orbi] Agent requested page state...")
+    result = await bridge.execute_command(ctx.context.session_id, "EXTRACT_DOM", {})
+    if result.get("status") == "success":
+        data = result.get("data", {})
+        # Return a summarized version for the LLM context
+        return f"Current URL: {data.get('page', {}).get('url')}\nElements: {data.get('elements', [])[:100]}"
+    return f"Error reading page: {result.get('detail')}"
 
 @function_tool
-async def extract_dom_tool(ctx: RunContextWrapper[OrbiContext]):
-    """Extracts a structured JSON representation of the current page DOM. 
-    Always use this before clicking or typing to identify elements."""
-    return await bridge.execute_command(ctx.context.session_id, "EXTRACT_DOM", {})
+async def click_element(ctx: RunContextWrapper[OrbiContext], selector: str = None, xpath: str = None, description: str = "element"):
+    """Clicks an element by CSS selector or XPath. Provide a description of what you are clicking."""
+    print(f"[Orbi] Agent clicking: {description}")
+    result = await bridge.execute_command(ctx.context.session_id, "CLICK_ELEMENT", {"selector": selector, "xpath": xpath})
+    return f"Clicked {description}: {result.get('status')}"
 
 @function_tool
-async def click_element_tool(ctx: RunContextWrapper[OrbiContext], selector: str):
-    """Clicks an element on the page using its CSS selector or XPath."""
-    return await bridge.execute_command(ctx.context.session_id, "CLICK_ELEMENT", {"selector": selector})
+async def type_text(ctx: RunContextWrapper[OrbiContext], selector: str = None, xpath: str = None, text: str = "", description: str = "field"):
+    """Types text into an input field. Provide a description of the field."""
+    print(f"[Orbi] Agent typing into {description}")
+    result = await bridge.execute_command(ctx.context.session_id, "TYPE_TEXT", {"selector": selector, "xpath": xpath, "text": text})
+    return f"Typed into {description}: {result.get('status')}"
 
 @function_tool
-async def type_text_tool(ctx: RunContextWrapper[OrbiContext], selector: str, text: str):
-    """Types text into an input field identified by its CSS selector or XPath."""
-    return await bridge.execute_command(ctx.context.session_id, "TYPE_TEXT", {"selector": selector, "text": text})
+async def navigate_to(ctx: RunContextWrapper[OrbiContext], url: str):
+    """Navigates the browser to a new URL."""
+    print(f"[Orbi] Agent navigating to: {url}")
+    result = await bridge.execute_command(ctx.context.session_id, "OPEN_URL", {"url": url})
+    return f"Navigation to {url}: {result.get('status')}"
 
 @function_tool
-async def scroll_tool(ctx: RunContextWrapper[OrbiContext], direction: str, amount: int = 300):
-    """Scrolls the page in a specified direction ('up' or 'down') by a certain pixel amount."""
-    return await bridge.execute_command(ctx.context.session_id, "SCROLL", {"direction": direction, "amount": amount})
+async def scroll_page(ctx: RunContextWrapper[OrbiContext], direction: str = "down", amount: int = 300):
+    """Scrolls the page up or down."""
+    result = await bridge.execute_command(ctx.context.session_id, "SCROLL", {"direction": direction, "amount": amount})
+    return f"Scrolled {direction}: {result.get('status')}"
 
-# ── Tool definitions for direct LLM function-calling ─────────────────────────
-BROWSER_TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "open_url_tool",
-            "description": "Opens a URL in the browser tab.",
-            "parameters": {
-                "type": "object",
-                "properties": {"url": {"type": "string", "description": "Full URL to open"}},
-                "required": ["url"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "click_element_tool",
-            "description": "Clicks an element on the page by CSS selector.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "selector": {"type": "string", "description": "CSS selector"}
-                },
-                "required": ["selector"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "type_text_tool",
-            "description": "Types text into an input field.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "text":     {"type": "string"},
-                    "selector": {"type": "string"}
-                },
-                "required": ["text", "selector"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "scroll_tool",
-            "description": "Scrolls the page.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "direction": {"type": "string", "enum": ["up", "down"]},
-                    "amount": {"type": "integer"}
-                },
-                "required": ["direction"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "extract_dom_tool",
-            "description": "Extracts the current page DOM to find elements.",
-            "parameters": {"type": "object", "properties": {}}
-        }
-    },
-]
+@function_tool
+async def press_key(ctx: RunContextWrapper[OrbiContext], key: str = "Enter", description: str = "submit"):
+    """Presses a specific key (default: Enter). Use this to submit forms after typing."""
+    print(f"[Orbi] Agent pressing key: {key} for {description}")
+    result = await bridge.execute_command(ctx.context.session_id, "PRESS_KEY", {"key": key})
+    return f"Pressed {key} for {description}: {result.get('status')}"
 
-TOOL_COMMAND_MAP = {
-    "open_url_tool":    ("OPEN_URL",   lambda p: p),
-    "click_element_tool": ("CLICK_ELEMENT", lambda p: p),
-    "type_text_tool":   ("TYPE_TEXT",  lambda p: p),
-    "scroll_tool":      ("SCROLL",     lambda p: p),
-    "extract_dom_tool": ("EXTRACT_DOM", lambda p: {}),
-}
+
+
+# Tools are used directly by agents via function_tool decorators.
+
+
 

@@ -11,14 +11,17 @@ class ModelRouter:
     4. Heavy: anthropic/claude-3.5-sonnet (ONLY if enabled/failed)
     """
     
-    EXECUTOR_MODEL = "google/gemini-2.0-flash-lite-preview-02-05:free"
-    PLANNER_MODEL = "google/gemini-2.0-flash-exp:free"
+    # Updated to valid OpenRouter free IDs
+    EXECUTOR_MODEL = os.getenv("ORBI_MODEL", "google/gemini-2.0-flash-001")
+    PLANNER_MODEL = os.getenv("ORBI_MODEL", "google/gemini-2.0-flash-001")
+    
     FALLBACK_MODELS = [
-        "google/gemini-2.0-flash-lite-preview-02-05:free",
-        "google/gemini-2.0-flash-exp:free",
+        "google/gemini-2.0-flash-001",
+        "google/gemini-2.0-flash-lite-001",
         "mistralai/mistral-7b-instruct:free",
         "microsoft/phi-4"
     ]
+
     HEAVY_MODEL = "anthropic/claude-3.5-sonnet"
 
     def __init__(self):

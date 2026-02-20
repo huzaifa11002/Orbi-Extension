@@ -88,11 +88,25 @@ async def get_browser_command(timeout: float = 5.0):
 @app.post("/browser/result")
 async def post_browser_result(result: BrowserResult):
     """Endpoint for the extension to report execution results"""
+    status = result.status or result.result.get("status", "unknown")
+    detail = result.result.get("detail") or result.result.get("message", "No detail")
+    print(f"[Server] Received Result: {status} - {detail}")
     command_id = result.result.get("id") or result.result.get("command_id")
     if command_id:
         bridge.set_result(command_id, result.result)
     return {"status": "ok"}
 
+
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    import logging
+    
+    # Silence access logs specifically for health/polling if they are too noisy
+    # For now, we just disable standard access logging to keep the console clean for Orbi traces
+    log_config = uvicorn.config.LOGGING_CONFIG
+    log_config["loggers"]["uvicorn.access"]["level"] = "WARNING"
+    
+    print("[Server] Starting Orbi Backend on http://0.0.0.0:8000")
+    uvicorn.run(app, host="0.0.0.0", port=8000, log_config=log_config)
+

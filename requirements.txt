@@ -1,0 +1,10 @@
+aiosqlite
+fastapi
+httpx
+openai
+openai-agents
+pydantic-settings
+pytest
+pytest-asyncio
+python-dotenv
+uvicorn

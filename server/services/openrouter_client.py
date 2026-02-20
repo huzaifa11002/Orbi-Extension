@@ -50,8 +50,14 @@ class OpenRouterClient:
 
     def _get_client(self) -> AsyncOpenAI:
         if self._client is None:
+            # Refresh from env in case it was set late
+            if not self.api_key:
+                self.api_key = os.getenv("OPENROUTER_API_KEY")
+            
             if not self.api_key:
                 raise ValueError("OPENROUTER_API_KEY is not set.")
+            
+            print(f"[Orbi] Initializing OpenRouter client with key starting with: {self.api_key[:10]}...")
             self._client = AsyncOpenAI(
                 api_key=self.api_key,
                 base_url=self.base_url,

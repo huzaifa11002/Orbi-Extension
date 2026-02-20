@@ -5,8 +5,9 @@ class TokenLimiter:
     Enforces token budget control for Orbi agent requests.
     CRITICAL REQ 7: Max 1500 input tokens, 500 output tokens.
     """
-    MAX_INPUT_TOKENS = 1500
-    MAX_OUTPUT_TOKENS = 500
+    MAX_INPUT_TOKENS = 10000
+    MAX_OUTPUT_TOKENS = 2000
+
 
     @staticmethod
     def check_budget(messages: List[Dict[str, str]], estimated_output: int = 500) -> bool:

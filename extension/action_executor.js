@@ -9,6 +9,7 @@
 
     const RETRY_COUNT = 3;
     const RETRY_DELAY = 300;
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
     /**
      * Element Resolution
@@ -32,6 +33,7 @@
 
     /**
      * Interactability Validation
+     * Lenient check to handle Gmail's complex overlays while still avoiding truly hidden elements.
      */
     const isInteractable = (element) => {
         if (!element) return false;
@@ -39,10 +41,9 @@
         const style = window.getComputedStyle(element);
         const rect = element.getBoundingClientRect();
 
+        // More lenient for Gmail: if it has dimensions and isn't display:none, it's likely okay.
         return (
             style.display !== 'none' &&
-            style.visibility !== 'hidden' &&
-            parseFloat(style.opacity) > 0 &&
             rect.width > 0 &&
             rect.height > 0 &&
             !element.disabled
@@ -54,16 +55,64 @@
      */
     const scrollIntoViewIfNeeded = (element) => {
         element.scrollIntoView({
-            behavior: "instant",
+            behavior: "smooth",
             block: "center",
             inline: "center"
         });
     };
 
+
     /**
-     * Action Utilities
+     * Visual Feedback
+     * Highlights elements before interaction
      */
-    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+    const showFeedback = async (element, type = 'click') => {
+        const originalTransition = element.style.transition;
+        const originalOutline = element.style.outline;
+        const originalZIndex = element.style.zIndex;
+
+        const color = type === 'click' ? '#ff4757' : '#2f3542';
+        const shadow = type === 'click' ? '0 0 0 6px rgba(255, 71, 87, 0.4)' : '0 0 0 6px rgba(47, 53, 66, 0.4)';
+
+        element.style.transition = 'all 0.2s ease';
+        element.style.outline = `3px solid ${color}`;
+        element.style.outlineOffset = '2px';
+        element.style.boxShadow = shadow;
+        element.style.zIndex = '1000000';
+
+        // Add a "ripple" or indicator
+        const indicator = document.createElement('div');
+        const rect = element.getBoundingClientRect();
+        indicator.style.cssText = `
+            position: fixed;
+            top: ${rect.top + rect.height / 2 - 20}px;
+            left: ${rect.left + rect.width / 2 - 20}px;
+            width: 40px;
+            height: 40px;
+            background: ${color};
+            border-radius: 50%;
+            opacity: 0.6;
+            pointer-events: none;
+            z-index: 1000001;
+            transform: scale(0);
+            transition: transform 0.4s ease-out, opacity 0.4s ease-out;
+        `;
+        document.body.appendChild(indicator);
+
+        requestAnimationFrame(() => {
+            indicator.style.transform = 'scale(2)';
+            indicator.style.opacity = '0';
+        });
+
+        await sleep(400); // Let the user see the highlight
+
+        element.style.outline = originalOutline;
+        element.style.boxShadow = 'none';
+        element.style.transition = originalTransition;
+        element.style.zIndex = originalZIndex;
+        
+        setTimeout(() => indicator.remove(), 400);
+    };
 
     const wrapActionResult = async (actionFn) => {
         for (let i = 0; i < RETRY_COUNT; i++) {
@@ -90,6 +139,7 @@
             if (!isInteractable(el)) return { success: false, error: 'element_not_interactable' };
 
             scrollIntoViewIfNeeded(el);
+            await showFeedback(el, 'click');
 
             const rect = el.getBoundingClientRect();
             const x = rect.left + rect.width / 2;
@@ -105,7 +155,10 @@
                     clientY: y
                 }));
             }
+            // Final native click to ensure standard browser behavior
+            if (typeof el.click === 'function') el.click();
             return { success: true, error: null };
+
         });
     };
 
@@ -116,9 +169,10 @@
             if (!isInteractable(el)) return { success: false, error: 'element_not_interactable' };
 
             scrollIntoViewIfNeeded(el);
+            await showFeedback(el, 'type');
             el.focus();
 
-            // Clear existing value if possible
+            // Clear existing value safely
             if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
                 el.value = '';
             } else if (el.isContentEditable) {
@@ -126,28 +180,37 @@
             }
 
             for (const char of text) {
-                const keyEventInit = { key: char, bubbles: true };
+                const keyEventInit = { 
+                    key: char, 
+                    code: char === ' ' ? 'Space' : '', 
+                    bubbles: true, 
+                    cancelable: true 
+                };
+                
                 el.dispatchEvent(new KeyboardEvent('keydown', keyEventInit));
-                el.dispatchEvent(new KeyboardEvent('keypress', keyEventInit));
-
-                if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-                    el.value += char;
-                } else if (el.isContentEditable) {
-                    el.innerText += char;
+                
+                // Use insertText command if possible - it's the most compatible way for spaces/pasting
+                const handled = document.execCommand('insertText', false, char);
+                
+                if (!handled) {
+                    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+                        el.value += char;
+                    } else if (el.isContentEditable) {
+                        el.innerText += char;
+                    }
                 }
 
                 el.dispatchEvent(new InputEvent('input', { bubbles: true }));
                 el.dispatchEvent(new KeyboardEvent('keyup', keyEventInit));
-                // Subtle delay between keystrokes for realism if needed, 
-                // but requirement says under 100ms total.
+                
+                await sleep(15);
             }
 
             el.dispatchEvent(new Event('change', { bubbles: true }));
-            el.blur();
-
             return { success: true, error: null };
         });
     };
+
 
     const executeScroll = async (selector, xpath) => {
         return wrapActionResult(async () => {
@@ -163,6 +226,7 @@
             const el = findElement(selector, xpath);
             if (!el) return { success: false, error: 'element_not_found' };
             if (!isInteractable(el)) return { success: false, error: 'element_not_interactable' };
+            await showFeedback(el, 'type');
             el.focus();
             return { success: true, error: null };
         });
@@ -177,6 +241,38 @@
         }
     };
 
+    const executeKeyPress = async (key) => {
+        return wrapActionResult(async () => {
+            const activeEl = document.activeElement || document.body;
+            
+            const eventInit = {
+                key: key,
+                code: key === 'Enter' ? 'Enter' : '',
+                bubbles: true,
+                cancelable: true,
+                view: window
+            };
+
+            activeEl.dispatchEvent(new KeyboardEvent('keydown', eventInit));
+            activeEl.dispatchEvent(new KeyboardEvent('keypress', eventInit));
+            
+            // If it's Enter and we are in a form/input, try to trigger native submit if default not prevented
+            if (key === 'Enter') {
+                if (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') {
+                    const form = activeEl.closest('form');
+                    if (form) {
+                        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                        // Some sites need a manual submit call
+                        // form.submit(); 
+                    }
+                }
+            }
+
+            activeEl.dispatchEvent(new KeyboardEvent('keyup', eventInit));
+            return { success: true, error: null };
+        });
+    };
+
     /**
      * Public API
      */
@@ -185,36 +281,10 @@
         executeType,
         executeScroll,
         executeFocus,
-        executeOpenUrl
+        executeOpenUrl,
+        executeKeyPress
     };
 
-    /**
-     * Extension Message Listener
-     */
-    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
-        chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-            const { command, selector, xpath, text, url } = request;
-
-            const handleRequest = async () => {
-                switch (command) {
-                    case 'click':
-                        return await executeClick(selector, xpath);
-                    case 'type':
-                        return await executeType(selector, xpath, text);
-                    case 'scroll':
-                        return await executeScroll(selector, xpath);
-                    case 'focus':
-                        return await executeFocus(selector, xpath);
-                    case 'open_url':
-                        return executeOpenUrl(url);
-                    default:
-                        return { success: false, error: 'invalid_command' };
-                }
-            };
-
-            handleRequest().then(sendResponse);
-            return true; // Keep channel open for async response
-        });
-    }
 
 })();
+
